@@ -314,12 +314,15 @@ class HarnessTests(unittest.TestCase):
 
     def test_symlinked_store_is_rejected(self):
         link = self.root / "linked"
-        try:
-            link.symlink_to(self.store.root, target_is_directory=True)
-        except OSError:
-            self.skipTest("Host does not permit creation of directory symlinks")
-        with self.assertRaises(HarnessError):
+        link.symlink_to(self.store.root, target_is_directory=True)
+        self.addCleanup(link.unlink)
+        self.assertTrue(link.is_symlink())
+        self.assertTrue(link.samefile(self.store.root))
+        marker_before = (self.store.root / MARKER).read_bytes()
+        with self.assertRaisesRegex(HarnessError, "Symbolic links and Windows reparse points"):
             Store(link)
+        self.assertEqual((self.store.root / MARKER).read_bytes(), marker_before)
+        self.assertTrue(self.store.audit()["ok"])
 
     def test_symlinked_artifact_is_rejected(self):
         active = self.activate()
@@ -328,13 +331,67 @@ class HarnessTests(unittest.TestCase):
         outside = self.root / "outside.md"
         outside.write_bytes(original)
         artifact.unlink()
-        try:
-            artifact.symlink_to(outside)
-        except OSError:
-            artifact.write_bytes(original)
-            self.skipTest("Host does not permit creation of file symlinks")
-        with self.assertRaises(HarnessError):
+        artifact.symlink_to(outside)
+        self.addCleanup(artifact.unlink)
+        self.assertTrue(artifact.is_symlink())
+        self.assertTrue(artifact.samefile(outside))
+        self.assertEqual(artifact.read_bytes(), original)
+        with self.assertRaisesRegex(HarnessError, "Symbolic links and Windows reparse points"):
             self.store.recall("synthetic-build")
+        with self.assertRaisesRegex(HarnessError, "Symbolic links and Windows reparse points"):
+            self.store.audit()
+        self.assertEqual(outside.read_bytes(), original)
+
+    def test_real_symlinked_input_ancestor_is_rejected(self):
+        target = self.root / "input-target"
+        target.mkdir()
+        source = target / "summary.json"
+        original = json.dumps(self.episode).encode("utf-8")
+        source.write_bytes(original)
+        link = self.root / "input-link"
+        link.symlink_to(target, target_is_directory=True)
+        self.addCleanup(link.unlink)
+        self.assertTrue(link.is_symlink())
+        self.assertTrue((link / source.name).samefile(source))
+        with self.assertRaisesRegex(HarnessError, "links or Windows reparse points"):
+            read_episode(link / source.name)
+        self.assertEqual(source.read_bytes(), original)
+
+    if os.name == "nt":
+        def test_real_windows_junctioned_store_is_rejected(self):
+            import _winapi
+            junction = self.root / "junction"
+            _winapi.CreateJunction(str(self.store.root), str(junction))
+            self.addCleanup(os.rmdir, junction)
+            self.assertTrue(junction.lstat().st_file_attributes & 0x400)
+            self.assertTrue(junction.samefile(self.store.root))
+            marker_before = (self.store.root / MARKER).read_bytes()
+            with self.assertRaisesRegex(HarnessError, "Symbolic links and Windows reparse points"):
+                Store(junction)
+            self.assertEqual((self.store.root / MARKER).read_bytes(), marker_before)
+            self.assertTrue(self.store.audit()["ok"])
+
+        def test_real_windows_junctioned_artifact_parent_is_rejected(self):
+            import _winapi
+            active = self.activate()
+            artifact = Path(active["artifact"])
+            original = artifact.read_bytes()
+            outside = self.root / "outside-directory"
+            outside.mkdir()
+            (outside / artifact.name).write_bytes(original)
+            parent = artifact.parent
+            artifact.unlink()
+            parent.rmdir()
+            _winapi.CreateJunction(str(outside), str(parent))
+            self.addCleanup(os.rmdir, parent)
+            self.assertTrue(parent.lstat().st_file_attributes & 0x400)
+            self.assertTrue(artifact.samefile(outside / artifact.name))
+            self.assertEqual(artifact.read_bytes(), original)
+            with self.assertRaisesRegex(HarnessError, "Symbolic links and Windows reparse points"):
+                self.store.recall("synthetic-build")
+            with self.assertRaisesRegex(HarnessError, "Symbolic links and Windows reparse points"):
+                self.store.audit()
+            self.assertEqual((outside / artifact.name).read_bytes(), original)
 
     def test_windows_reparse_points_are_rejected_for_store_and_input(self):
         original_lstat = Path.lstat

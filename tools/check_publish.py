@@ -13,7 +13,8 @@ ALLOWLIST = frozenset({
     ".gitattributes", ".gitignore", "PUBLISHING.md", "README.md", "pyproject.toml",
     "codex_autoharness/__init__.py", "codex_autoharness/__main__.py",
     "codex_autoharness/store.py", "codex_autoharness/validation.py",
-    "examples/synthetic-episode.json", "tests/test_harness.py", "tests/test_publish.py", "tools/check_publish.py",
+    "examples/synthetic-episode.json", "tests/test_harness.py", "tests/test_publish.py",
+    "tools/check_publish.py", "tools/run_tests.py",
 })
 PATTERNS = {
     "private key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),

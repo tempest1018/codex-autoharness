@@ -133,11 +133,19 @@ Back up the whole closed store directory to retain history and receipts.
 
 ```powershell
 python -m unittest discover -s tests -v
+python -I -B tools/run_tests.py --suite links
 ```
 
 Tests use temporary stores, synthetic evidence, and no model or network. They cover
 approval binding, stale reviews, scope, outcomes, rollback/archive, ownership,
 artifact changes, storage failure, duplicates, and command-line behavior.
+
+The real-link tests require permission to create filesystem symlinks. A link-creation
+error fails the test instead of skipping it. On Windows, a process without the
+necessary symlink privilege must use a separately approved elevated test process.
+The suite also exercises actual Windows directory junctions. The dedicated runner
+stores its report under the ignored `.test-output/` directory and treats any skip
+as a failed validation gate. It does not elevate itself or change Windows settings.
 
 ## Next integration stages (not implemented or enabled)
 

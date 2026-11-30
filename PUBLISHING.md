@@ -31,6 +31,11 @@ commit history, or prove that allowed source files are free of sensitive data.
    reconcile an existing initial README or license without overwriting it blindly.
 2. Review the allowlisted working files and staged diff. Run the publish checker
    against the index. It checks staged blob content, not merely working copies.
+   Run the full synthetic suite with `python -I -B tools/run_tests.py --suite all`.
+   Require a successful report with zero skipped tests before an upload to main.
+   Native Windows link tests may require a separately approved elevated test
+   process; do not replace real filesystem tests with mocks to satisfy this gate.
+   Keep local test reports out of the outgoing tree.
 3. Use the public GitHub account name and GitHub no-reply email for author and
    committer metadata. Do not change global Git identity. Disable unreviewed Git
    hooks and signing for this preparation so unrelated programs cannot run.
