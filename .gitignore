@@ -1,0 +1,45 @@
+__pycache__/
+*.py[cod]
+.harness-lab/
+.test-output/
+
+# Runtime stores may be created under a custom directory name.
+.codex-autoharness-lab.json
+harness.sqlite3*
+artifacts/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+
+# Local environments and agent state are never release inputs.
+.venv/
+venv/
+.pytest_cache/
+.coverage*
+.agents/
+.codex/
+.claude/
+.ssh/
+.aws/
+.openclaw/
+memories/
+memories_v2/
+logs/
+*.log
+
+# Credentials and machine-specific settings.
+.env
+.env.*
+!.env.example
+auth.json
+credentials.json
+config.local.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+id_rsa*
+id_ed25519*

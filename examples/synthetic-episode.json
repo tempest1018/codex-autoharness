@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "name": "ca-check-arm64-wheels",
+  "description": "Check Python wheel architecture when a package installation fails on an ARM64 Linux build host.",
+  "scope": "project",
+  "project": "synthetic-build",
+  "problem": "A fictional build selected a wheel for a different processor architecture.",
+  "trigger": "A Python dependency installation reports an incompatible wheel on an ARM64 Linux build host.",
+  "steps": [
+    "Identify the interpreter version, operating system, and processor architecture from already available build evidence.",
+    "Compare those requirements with the package's published wheel tags before choosing an artifact.",
+    "If a compatible wheel is unavailable, explain the source-build requirements and obtain approval before attempting that build."
+  ],
+  "verification": {
+    "status": "passed",
+    "checks": [
+      "Synthetic fixture: the architecture comparison selected the aarch64 artifact and rejected the x86_64 artifact."
+    ]
+  },
+  "limitations": [
+    "This example is fictional and has not been validated against a real package or an ARM64 host.",
+    "Matching architecture alone does not establish ABI, system library, or interpreter compatibility."
+  ],
+  "evidence": [
+    {
+      "source": "synthetic:wheel-selection-fixture",
+      "observation": "The fixture labels the host aarch64 and the failing wheel x86_64."
+    }
+  ]
+}
