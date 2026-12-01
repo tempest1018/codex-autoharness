@@ -1,6 +1,6 @@
 [project]
 name = "codex-autoharness-prototype"
-version = "0.1.0"
+version = "0.2.1"
 description = "A manual, review-gated learning prototype for Codex skills"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = []

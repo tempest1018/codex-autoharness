@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sqlite3
 import stat
+import sys
 import tempfile
 import uuid
 
@@ -18,11 +19,18 @@ from .validation import (HarnessError, canonical, digest, lesson_fingerprint,
 
 
 MARKER = ".codex-autoharness-lab.json"
-PROTECTED = {".codex", ".agents", ".claude", ".ssh", ".aws", ".openclaw", "memories", "memories_v2"}
+PROTECTED = {".git", ".codex", ".agents", ".claude", ".ssh", ".aws", ".openclaw", "memories", "memories_v2"}
 
 
 def safe_path(path):
+    raw = Path(path).absolute()
+    if any(part != part.rstrip(". ") for part in raw.parts[1:]):
+        raise HarnessError("Path components cannot end with dots or spaces")
     path = Path(os.path.abspath(path))
+    if os.name == "nt" and path.drive.startswith("\\"):
+        raise HarnessError("Stores must use ordinary local filesystem paths")
+    if any(":" in part for part in path.parts[1:]):
+        raise HarnessError("Alternate-stream-style paths are not allowed")
     if any(part.lower() in PROTECTED for part in path.parts):
         raise HarnessError("The prototype cannot use a live agent, credential, or memory directory")
     if path == Path(path.anchor) or path == Path.home():
@@ -34,6 +42,11 @@ def safe_path(path):
             continue
         if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
             raise HarnessError("Symbolic links and Windows reparse points are not allowed in store paths")
+        if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+            raise HarnessError("Hardlinked files are not allowed in store paths")
+    resolved = path.resolve(strict=False)
+    if any(part.lower() in PROTECTED for part in resolved.parts):
+        raise HarnessError("The resolved path enters a protected agent or repository directory")
     return path
 
 
@@ -45,14 +58,16 @@ class Store:
     @classmethod
     def initialize(cls, root):
         root = safe_path(root)
-        if root.exists() and any(root.iterdir()):
-            raise HarnessError("Initialize requires a new or empty dedicated directory")
-        root.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt" and sys.version_info < (3, 13):
+            raise HarnessError("Windows private-store creation requires Python 3.13+")
+        if root.exists():
+            raise HarnessError("Initialize requires a new dedicated private directory")
+        root.mkdir(mode=0o700, parents=True, exist_ok=False)
         marker = {"format": "codex-autoharness-lab", "version": 1, "owner": uuid.uuid4().hex}
         with (root / MARKER).open("x", encoding="utf-8") as output:
             output.write(canonical(marker))
         store = cls(root)
-        with store.connection() as db:
+        with store.connection(write=True, _create=True) as db:
             db.executescript("""
                 CREATE TABLE proposals (
                     id TEXT PRIMARY KEY, payload TEXT NOT NULL, token TEXT NOT NULL,
@@ -86,10 +101,13 @@ class Store:
         self.root = safe_path(root)
         path = safe_path(self.root / MARKER)
         try:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise HarnessError("Store ownership marker must be a regular file")
             if path.stat().st_size > 1024:
                 raise HarnessError("Invalid store ownership marker")
             marker = json.loads(path.read_text(encoding="utf-8"))
-            if (marker["format"] != "codex-autoharness-lab" or marker["version"] != 1
+            if (marker["format"] != "codex-autoharness-lab" or type(marker["version"]) is not int
+                    or marker["version"] != 1
                     or not re.fullmatch(r"[0-9a-f]{32}", marker["owner"])):
                 raise ValueError("Invalid marker")
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -98,11 +116,16 @@ class Store:
         self.db_path = safe_path(self.root / "harness.sqlite3")
 
     @contextmanager
-    def connection(self, write=False):
+    def connection(self, write=False, _create=False):
         safe_path(self.db_path)
         for suffix in ("-journal", "-wal", "-shm"):
             safe_path(str(self.db_path) + suffix)
-        db = sqlite3.connect(self.db_path, timeout=10)
+        if not _create and not self.db_path.is_file():
+            raise HarnessError("Store database is missing; restore the store instead of recreating it")
+        if _create and self.db_path.exists():
+            raise HarnessError("Refusing to initialize over an existing database")
+        mode = "rwc" if _create else ("rw" if write else "ro")
+        db = sqlite3.connect(self.db_path.as_uri() + "?mode=" + mode, timeout=10, uri=True)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         try:
@@ -127,6 +150,17 @@ class Store:
         db.execute("INSERT INTO events(record,previous,hash) VALUES(?,?,?)",
                    (canonical(record), previous, hashed))
 
+    def mutation_stamp(self, db, name):
+        """Bind reviews to the last transition, including a return to old content."""
+        for row in db.execute("SELECT record,hash FROM events ORDER BY seq DESC"):
+            record = json.loads(row["record"])
+            if not isinstance(record, dict):
+                raise HarnessError("Invalid audit record")
+            if record.get("action") in {"activated", "archive", "rollback"}:
+                if record.get("details", {}).get("name") == name:
+                    return row["hash"]
+        return None
+
     def artifact_path(self, name, body_hash):
         slug(name)
         if not re.fullmatch(r"[0-9a-f]{64}", body_hash):
@@ -137,6 +171,8 @@ class Store:
         path = self.artifact_path(name, body_hash)
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
+            if path.stat().st_size > 128 * 1024:
+                raise HarnessError("Existing artifact exceeds the content limit")
             if path.read_text(encoding="utf-8") != body:
                 raise HarnessError("An existing artifact has changed; refusing to overwrite it")
             return
@@ -163,7 +199,7 @@ class Store:
         if row["name"] != episode["name"] or render_skill(episode) != row["body"]:
             raise HarnessError("Revision evidence does not match its skill")
         path = self.artifact_path(row["name"], row["body_hash"])
-        if not path.is_file() or path.read_text(encoding="utf-8") != row["body"]:
+        if not path.is_file() or path.stat().st_size > 128 * 1024 or path.read_text(encoding="utf-8") != row["body"]:
             raise HarnessError("Revision artifact is missing or modified")
         return dict(row)
 
@@ -199,7 +235,8 @@ class Store:
                 self.revision(db, existing["current_revision"], episode["name"])
             self.check_duplicates(db, episode)
             payload = {"owner": self.owner, "episode": episode, "body": render_skill(episode),
-                       "base_revision": existing["current_revision"] if existing else None}
+                       "base_revision": existing["current_revision"] if existing else None,
+                       "base_mutation": self.mutation_stamp(db, episode["name"])}
             token = digest(payload)
             repeated = db.execute("SELECT id FROM proposals WHERE token=? AND status='pending'", (token,)).fetchone()
             if repeated:
@@ -236,7 +273,9 @@ class Store:
             old = self.revision(db, base, payload["episode"]["name"])["body"] if base else ""
             current = db.execute("SELECT * FROM skills WHERE name=?", (payload["episode"]["name"],)).fetchone()
             stale = bool((current and (current["archived"] or current["current_revision"] != base))
-                         or (not current and base is not None))
+                         or (not current and base is not None)
+                         or "base_mutation" not in payload
+                         or payload.get("base_mutation") != self.mutation_stamp(db, payload["episode"]["name"]))
             return {"proposal": proposal_id, "status": proposal["status"], "stale": stale,
                     "name": payload["episode"]["name"], "scope": payload["episode"]["scope"],
                     "origin_project": payload["episode"]["project"], "review_token": proposal["token"],
@@ -251,7 +290,8 @@ class Store:
 
     @staticmethod
     def verify_token(actual, supplied):
-        if not isinstance(supplied, str) or not hmac.compare_digest(actual, supplied):
+        if (not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{64}", supplied)
+                or not hmac.compare_digest(actual, supplied)):
             raise HarnessError("Review token does not match the exact proposed operation")
 
     def approve(self, proposal_id, review_token, reviewed_by):
@@ -260,8 +300,12 @@ class Store:
             proposal, payload = self.proposal(db, proposal_id)
             if proposal["status"] != "pending":
                 raise HarnessError("Only pending proposals can be activated")
+            if "base_mutation" not in payload:
+                raise HarnessError("Legacy proposal must be recreated and reviewed before activation")
             self.verify_token(proposal["token"], review_token)
             e = payload["episode"]
+            if payload["base_mutation"] != self.mutation_stamp(db, e["name"]):
+                raise HarnessError("Stale review: the skill transitioned since this proposal")
             existing = db.execute("SELECT * FROM skills WHERE name=?", (e["name"],)).fetchone()
             if existing:
                 if existing["archived"] or existing["current_revision"] != payload["base_revision"]:
@@ -302,6 +346,7 @@ class Store:
         target_row = self.revision(db, target, name) if operation == "rollback" else None
         payload = {"owner": self.owner, "operation": operation, "name": name,
                    "current_revision": current["id"], "archived": skill["archived"],
+                   "mutation": self.mutation_stamp(db, name),
                    "target_revision": target, "target_hash": target_row["body_hash"] if target_row else None}
         return {**payload, "review_token": digest(payload),
                 "diff": "".join(unified_diff(current["body"].splitlines(True),
@@ -405,11 +450,17 @@ class Store:
             count = 0
             for row in db.execute("SELECT * FROM events ORDER BY seq"):
                 record = json.loads(row["record"])
-                if (row["previous"] != previous or record.get("owner") != self.owner
+                if (not isinstance(record, dict) or row["seq"] != count + 1
+                        or row["previous"] != previous or record.get("owner") != self.owner
                         or digest({"previous": previous, "record": record}) != row["hash"]):
                     raise HarnessError("Audit chain integrity check failed")
+                if count == 0 and (record.get("action") != "initialized"
+                                   or record.get("details") != {"owner": self.owner}):
+                    raise HarnessError("Audit initialization record is missing or invalid")
                 previous = row["hash"]
                 count += 1
+            if count == 0:
+                raise HarnessError("Audit initialization record is missing")
             for row in db.execute("SELECT id FROM proposals").fetchall():
                 self.proposal(db, row["id"])
             for row in db.execute("SELECT id FROM revisions").fetchall():

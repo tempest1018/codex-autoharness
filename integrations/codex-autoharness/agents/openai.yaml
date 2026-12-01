@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex AutoHarness"
+  short_description: "Review and recall verified development lessons"
+  default_prompt: "Use $codex-autoharness to propose a reusable lesson from an approved work summary."

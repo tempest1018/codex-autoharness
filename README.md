@@ -6,7 +6,7 @@ the reviewed content in a dedicated **lab store**. It never installs that skill
 into Codex. This is an independent prototype inspired by AutoHarness's separation
 of proposal and promotion; no upstream code has been copied.
 
-**Status:** local prototype. Windows execution is covered by local tests; Linux and
+**Status:** local prototype with a staged manual Codex controller. Windows execution is covered by local tests; Linux and
 ARM64 compatibility is a design target, not a deployment or test claim.
 
 ## What learning means in this version
@@ -17,7 +17,9 @@ that input and deterministically renders a skill. It does **not** invent lessons
 call an AI model, train weights, inspect conversations, or verify the supplied
 observations. Reflection quality depends on the supplied summary and human review.
 
-The core uses Python 3.10+ and its standard library. No package installation is
+The core uses a currently maintained Python release (3.13+ on Windows, 3.11+ elsewhere) at its latest security
+patch level and its standard library. Python 3.10 is unsupported and the CLI
+refuses it. No Python package installation is
 needed. No network requests, subprocess launches, hook registration, Codex config
 changes, live memory access, or remote-host connections are implemented.
 
@@ -32,6 +34,9 @@ authenticate a human: any caller who can execute it and supply a token can submi
 that receipt. The agent remains responsible for obtaining direct user approval.
 Archive and rollback have separate content-bound review tokens. These receipts
 are not permission to install, execute generated instructions, or access live data.
+Review tokens also bind to the latest skill transition, so a return to an older
+revision does not revive a prior approval. Pending proposals from older builds
+must be recreated and reviewed; retained historical records remain readable.
 
 ## Run from source
 
@@ -115,19 +120,29 @@ use counters: listing a skill is not evidence that it was followed.
 
 ## Storage and recovery
 
-Initialization requires a new or empty directory and creates an ownership marker.
-Known agent/credential/memory directories, symlinks, and Windows reparse points are
-rejected for store paths. Existing artifacts are never intentionally overwritten.
+Initialization requires a new directory, creates it with owner-only access, and
+creates an ownership marker. Existing empty directories are not adopted because
+their permissions are unknown. Windows requires Python 3.13+ for private-directory
+ACL creation. Existing stores must remain in trusted private directories.
+Known agent/credential/memory directories, symlinks, hardlinked files, alternate
+stream-style paths, and Windows reparse points are rejected for store paths.
+Existing artifacts are never intentionally overwritten. An existing store's missing
+database is not silently recreated. Ordinary reads open SQLite in read-only mode.
 SQLite transactions serialize writers, keeping review status, registry updates,
 and audit events consistent. Artifact files are written before the registry commit;
 a crash may leave an unreferenced artifact, which cannot become active by itself.
 
 `audit` checks the event hash chain, proposal hashes, revision content, artifacts,
 and database references. This catches some accidental changes; it is not a
-tamper-proof audit against someone who controls the files. It has no external
+tamper-proof audit against someone who controls the files. Missing initialization
+records and internal sequence gaps are rejected, but trailing event removal cannot
+be conclusively detected without an external anchor. It has no external
 anchor, signature, or OS sandbox. Use a local disk and a trusted account. Do not
 run against hostile paths that another process can change during an operation.
 Back up the whole closed store directory to retain history and receipts.
+Store and input paths reject trailing dots/spaces, device or network path forms,
+and canonical aliases that enter protected directories. Inputs must be regular
+files; both file input and direct API proposals obey the same size budget.
 
 ## Validation
 
@@ -146,14 +161,45 @@ necessary symlink privilege must use a separately approved elevated test process
 The suite also exercises actual Windows directory junctions. The dedicated runner
 stores its report under the ignored `.test-output/` directory and treats any skip
 as a failed validation gate. It does not elevate itself or change Windows settings.
+It checks report filenames as well as parent directories and publishes reports by
+atomic replacement instead of opening existing output targets for truncation.
 
-## Next integration stages (not implemented or enabled)
+See [SECURITY_REVIEW.md](SECURITY_REVIEW.md) for the numbered review record and
+the limits of the security checks.
 
-1. An agent-facing skill that prepares summaries and requests direct approval.
-2. Approved Codex lifecycle adapters with version-tested payload handling.
-3. A separately approved model reflection process with usage limits and recursion
+## Prepare the manual Codex controller
+
+After permission to execute the builder, create a self-contained review candidate:
+
+```powershell
+python tools/build_codex_skill.py --output .test-output/skill-candidate/codex-autoharness
+```
+
+The builder refuses an existing destination and does not install anything. It
+copies only the controller instructions, UI metadata, launcher, and four runtime
+modules into a nine-file bundle, including its SHA-256 inventory manifest. No
+store, summary, transcript, examples, private paths, or local configuration are
+included. Rebuilding the same sources produces the same bundle identity.
+
+The installed controller would be invoked as `$codex-autoharness`. Its launcher
+requires an explicit private `--store` and verifies the complete bundle before
+loading the runtime. It uses only the bundled standard-library-based code. Tests
+exercise a copied bundle from an unrelated directory, process-to-process proposal
+and approval, competing approvals, and refusal of modified or injected code.
+
+Copying a reviewed candidate into a Codex user-skill directory is a separate
+installation action requiring direct approval. Initializing any persistent library
+also requires approval for that exact location. The controller helps prepare and
+recall lessons on demand; it does not install individual learned skills into
+Codex discovery or grant permission to execute their procedures. The manifest
+detects drift, not malicious replacement by someone who can rewrite the bundle.
+
+## Later integration stages (not implemented or enabled)
+
+1. Approved Codex lifecycle adapters with version-tested payload handling.
+2. A separately approved model reflection process with usage limits and recursion
    protection. Hook availability alone is not proof that a desktop integration works.
-4. Reviewed export/install packages and controlled distribution to remote hosts.
+3. Reviewed export/install packages and controlled distribution to remote hosts.
 
 Codex transcript formats are not a stable hook interface, so a future adapter must
 handle supported versions explicitly and stop safely on unknown inputs. Existing

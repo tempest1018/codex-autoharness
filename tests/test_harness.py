@@ -425,7 +425,7 @@ class HarnessTests(unittest.TestCase):
             if path == linked:
                 return SimpleNamespace(st_mode=stat.S_IFLNK, st_file_attributes=0)
             if path == linked / "summary.json":
-                return SimpleNamespace(st_mode=stat.S_IFREG, st_file_attributes=0)
+                return SimpleNamespace(st_mode=stat.S_IFREG, st_file_attributes=0, st_nlink=1)
             return original_lstat(path, *args, **kwargs)
 
         with patch.object(Path, "lstat", fake_lstat):

@@ -75,6 +75,11 @@ def texts(value, label, minimum=1, maximum=20):
 def validate_episode(value):
     fields(value, ("schema_version", "name", "description", "scope", "project", "problem",
                    "trigger", "steps", "verification", "limitations", "evidence"), label="episode")
+    try:
+        if len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > MAX_INPUT_BYTES:
+            raise HarnessError("Episode exceeds the 64 KiB input limit")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise HarnessError("Episode must contain bounded JSON data") from exc
     if type(value["schema_version"]) is not int or value["schema_version"] != 1:
         raise HarnessError("Unsupported episode schema_version")
     name = slug(value["name"])
@@ -112,15 +117,29 @@ def validate_episode(value):
 
 
 def read_episode(path):
+    raw = Path(path).absolute()
+    if any(part != part.rstrip(". ") for part in raw.parts[1:]):
+        raise HarnessError("Input path components cannot end with dots or spaces")
     path = Path(os.path.abspath(path))
+    if os.name == "nt" and path.drive.startswith("\\"):
+        raise HarnessError("Input must use an ordinary local filesystem path")
+    if any(":" in part for part in path.parts[1:]):
+        raise HarnessError("Alternate-stream-style input paths are not allowed")
     # Deliberate file input only; never scan a host's logs or configuration.
-    if any(part.lower() in {".codex", ".agents", ".claude", ".ssh", ".aws", ".openclaw", "memories", "memories_v2"}
+    protected = {".git", ".codex", ".agents", ".claude", ".ssh", ".aws", ".openclaw", "memories", "memories_v2"}
+    if any(part.lower() in protected
            for part in path.parts):
         raise HarnessError("Input must be an explicit summary outside protected state directories")
     for part in (path, *path.parents):
         info = part.lstat()
         if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
             raise HarnessError("Input paths cannot contain links or Windows reparse points")
+        if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+            raise HarnessError("Hardlinked input files are not allowed")
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise HarnessError("Input must be a regular file")
+    if any(part.lower() in protected for part in path.resolve(strict=False).parts):
+        raise HarnessError("The resolved input path enters a protected directory")
     with path.open("rb") as source:
         data = source.read(MAX_INPUT_BYTES + 1)
     if len(data) > MAX_INPUT_BYTES:

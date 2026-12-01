@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 
@@ -94,13 +95,17 @@ def dispatch(args):
 
 
 def main(argv=None):
+    minimum = (3, 13) if os.name == "nt" else (3, 11)
+    if sys.version_info < minimum:
+        print(json.dumps({"ok": False, "error": "Use maintained Python 3.13+ on Windows or 3.11+ on other platforms"}))
+        return 2
     args = parser().parse_args(argv)
     try:
         result = dispatch(args)
     except HarnessError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
-    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError) as exc:
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
         # Do not echo source data, credentials, SQL, or exception payloads.
         print(json.dumps({"ok": False, "error": f"Operation failed ({type(exc).__name__}); check store integrity and file access"}))
         return 2

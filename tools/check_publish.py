@@ -15,6 +15,13 @@ ALLOWLIST = frozenset({
     "codex_autoharness/store.py", "codex_autoharness/validation.py",
     "examples/synthetic-episode.json", "tests/test_harness.py", "tests/test_publish.py",
     "tools/check_publish.py", "tools/run_tests.py",
+    "tests/test_readiness.py", "tests/test_codex_bundle.py", "tools/build_codex_skill.py",
+    "tests/test_security.py", "SECURITY_REVIEW.md",
+    "tools/run_security_batch.py", "tests/test_security_batch.py",
+    "integrations/codex-autoharness/SKILL.md",
+    "integrations/codex-autoharness/agents/openai.yaml",
+    "integrations/codex-autoharness/references/workflow.md",
+    "integrations/codex-autoharness/scripts/harness.py",
 })
 PATTERNS = {
     "private key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
