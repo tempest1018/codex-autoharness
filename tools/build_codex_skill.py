@@ -18,7 +18,8 @@ TEMPLATE = ROOT / "integrations" / "codex-autoharness"
 SOURCES = {name: TEMPLATE / name for name in (
     "SKILL.md", "agents/openai.yaml", "references/workflow.md", "scripts/harness.py")}
 SOURCES.update({"scripts/codex_autoharness/" + name: ROOT / "codex_autoharness" / name
-                for name in ("__init__.py", "__main__.py", "store.py", "validation.py")})
+                for name in ("__init__.py", "__main__.py", "store.py", "validation.py",
+                             "background.py", "background_ui.py", "user_presence.py")})
 
 
 def build(output):

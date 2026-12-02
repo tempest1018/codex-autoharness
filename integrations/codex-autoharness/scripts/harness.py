@@ -13,6 +13,8 @@ FILES = frozenset({
     "SKILL.md", "agents/openai.yaml", "references/workflow.md", "scripts/harness.py",
     "scripts/codex_autoharness/__init__.py", "scripts/codex_autoharness/__main__.py",
     "scripts/codex_autoharness/store.py", "scripts/codex_autoharness/validation.py",
+    "scripts/codex_autoharness/background.py", "scripts/codex_autoharness/background_ui.py",
+    "scripts/codex_autoharness/user_presence.py",
 })
 
 

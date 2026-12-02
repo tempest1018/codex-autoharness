@@ -63,3 +63,18 @@ The bundle manifest detects content drift; it is not a digital signature or a
 sandbox. Installing the controller does not automatically load or execute learned
 skills. A meaningful live-session trial requires separate authorization for its
 summary, store writes, and commands.
+
+## Optional background controls (source release 0.3.0)
+
+`background-control --inbox APPROVED_INBOX --project PROJECT_ID --minutes 15 --budget 20`
+opens OFF controls for the explicit `--store`. It requires Windows 11, Tkinter,
+a normal user desktop and Windows Hello. Only the human user may enable a session
+through that window and OS verification. Agents must never operate the activation
+UI or verifier on the user's behalf. Every session needs fresh approval and a
+visible ACTIVE notice; no ON state persists. STOP or loss of notification ends it.
+
+This only creates pending proposals from structured JSON summaries for the selected
+project. It does not read conversations, infer lessons, train a model, activate
+lessons, install software, or authorize execution. Individual proposals still need
+the normal user review. Read the repository's README and background feature guide
+before proposing use; real Windows Hello success requires human acceptance testing.

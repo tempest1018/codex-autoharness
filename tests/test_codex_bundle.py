@@ -39,7 +39,7 @@ class CodexBundleTests(unittest.TestCase):
     def test_builder_does_not_install_or_overwrite(self):
         self.assertFalse(self.build["installed"])
         self.assertFalse(self.build["uploaded"])
-        self.assertEqual(self.build["files"], 9)
+        self.assertEqual(self.build["files"], 12)
         with self.assertRaises(builder.HarnessError):
             builder.build(self.candidate)
         with self.assertRaises(builder.HarnessError):

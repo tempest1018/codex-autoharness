@@ -1,6 +1,6 @@
 """An explicitly initialized lab store; never installs skills into Codex."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from difflib import SequenceMatcher, unified_diff
 import hmac
@@ -116,7 +116,7 @@ class Store:
         self.db_path = safe_path(self.root / "harness.sqlite3")
 
     @contextmanager
-    def connection(self, write=False, _create=False):
+    def connection(self, write=False, _create=False, commit_guard=None):
         safe_path(self.db_path)
         for suffix in ("-journal", "-wal", "-shm"):
             safe_path(str(self.db_path) + suffix)
@@ -133,7 +133,8 @@ class Store:
                 db.execute("BEGIN IMMEDIATE")
             yield db
             if write:
-                db.commit()
+                with commit_guard() if commit_guard else nullcontext():
+                    db.commit()
             elif db.in_transaction:
                 db.commit()
         except BaseException:
@@ -223,9 +224,9 @@ class Store:
                                 "exact_duplicate": exact, "trigger_similarity": round(ratio, 3)})
         return sorted(results, key=lambda row: (-row["trigger_similarity"], row["name"]))
 
-    def propose(self, episode, update=False):
+    def propose(self, episode, update=False, *, commit_guard=None):
         episode = validate_episode(episode)
-        with self.connection(write=True) as db:
+        with self.connection(write=True, commit_guard=commit_guard) as db:
             existing = db.execute("SELECT * FROM skills WHERE name=?", (episode["name"],)).fetchone()
             if existing and not update:
                 raise HarnessError("This name is already managed; explicitly propose an update")

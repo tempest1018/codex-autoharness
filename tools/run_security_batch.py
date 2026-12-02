@@ -44,7 +44,7 @@ def main(argv=None):
     numbers = review_numbers(args.start_run, args.count)
     if os.name != "nt" or sys.version_info < (3, 13) or not is_windows_admin():
         parser.error("This batch requires the approved elevated maintained Windows interpreter")
-    output = ROOT / ".test-output" / "security-audit" / "batch"
+    output = ROOT / ".test-output" / "security-audit" / "background-v030"
     guard_output(output)
     output.mkdir(parents=True, exist_ok=True)
     for number in numbers:
@@ -66,9 +66,10 @@ def main(argv=None):
             raise ValueError("Full-suite report is missing or oversized")
         report = json.loads(report_path.read_text(encoding="utf-8"))
         valid = (process.returncode == 0 and report.get("success") is True
-                 and report.get("tests_run", 0) >= 78 and report.get("failures") == 0
+                 and report.get("tests_run", 0) >= 121 and report.get("failures") == 0
                  and report.get("errors") == 0 and report.get("skipped") == 0
                  and report.get("windows_admin") is True
+                 and report.get("suite") == "all" and report.get("synthetic_only") is True
                  and datetime.fromisoformat(report["completed_at_utc"]) >= started
                  and snapshot() == frozen)
         entry = {"security_review_run": number, "source_snapshot": frozen,

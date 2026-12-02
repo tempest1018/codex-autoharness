@@ -1,12 +1,20 @@
 # Codex AutoHarness prototype
 
-A manual, review-gated learning lab for reusable Codex skills. It accepts a structured
+A review-gated learning lab for reusable Codex skills. It accepts a structured
 summary, renders a proposed skill, shows its evidence and diff, and activates only
 the reviewed content in a dedicated **lab store**. It never installs that skill
 into Codex. This is an independent prototype inspired by AutoHarness's separation
 of proposal and promotion; no upstream code has been copied.
 
-**Status:** local prototype with a staged manual Codex controller. Windows execution is covered by local tests; Linux and
+**Status: 0.3.0 source release.** Includes an optional Windows 11 desktop control
+for automatic background **pending-proposal collection**, disabled by default.
+Only the user can enable a session through its scope confirmation and Windows
+Hello prompt. A persistent ACTIVE window is mandatory. No installed copy is
+automatically updated. This feature is experimental: real successful Hello
+authentication requires an interactive user acceptance trial and has not been
+claimed by the automated tests. See [the full feature guide](docs/BACKGROUND_LEARNING.md).
+
+Windows execution is covered by local tests; Linux and
 ARM64 compatibility is a design target, not a deployment or test claim.
 
 ## What learning means in this version
@@ -22,6 +30,45 @@ patch level and its standard library. Python 3.10 is unsupported and the CLI
 refuses it. No Python package installation is
 needed. No network requests, subprocess launches, hook registration, Codex config
 changes, live memory access, or remote-host connections are implemented.
+
+## Optional user-controlled background learning
+
+The strict rules are: **OFF by default; only the user may turn it on; approval
+is required for every session; the user must be notified whenever it is active.**
+The control window starts OFF. To enable, the user must review the displayed
+store, inbox, project, duration and budget, check the agreement, type the displayed
+confirmation phrase, and personally complete Windows Hello verification. Agents
+must never perform those activation steps, enter a PIN, or bypass the checks.
+There is no CLI enable switch, saved ON setting, startup task, or headless mode.
+
+| It can | It cannot |
+| --- | --- |
+| Collect top-level JSON episode summaries from one selected inbox while approved | Read Codex chats, raw logs, memories, credentials, or arbitrary projects |
+| Validate and render matching project episodes into pending proposals | Infer lessons from conversations, call models, or train weights |
+| Show a persistent ACTIVE window, countdown and attempt/proposal counts | Run silently, resume after restart, or enable itself |
+| Stop on revocation, expiry, budget, hidden/minimized/off-screen window, lock, or notification failure | Activate lessons, update existing skills, install software, or run episode instructions |
+| Retain proposals locally for later individual review | Upload collected data or deploy to Spark agents |
+
+Windows 11 build 22000+, a maintained Python 3.13+ with Tkinter, a configured
+Windows Hello verifier, and a normal user desktop are required. Unavailable
+verification or notifications refuse activation. Other platforms retain the
+manual CLI only. Sessions default to 15 minutes / 20 file attempts and are capped
+at 60 minutes / 100 attempts. Restart always returns to OFF.
+
+After explicit permission to execute, this opens OFF controls for an existing
+private store and a separate existing inbox; it does **not** enable collection:
+
+```powershell
+python -m codex_autoharness --store PRIVATE_STORE background-control --inbox APPROVED_INBOX --project PROJECT_ID --minutes 15 --budget 20
+```
+
+The typed phrase alone is insufficient: only a fresh successful OS verification
+can start the supported activation path. These are controls for the unmodified
+application under a trusted OS/account, not an isolation boundary against malware,
+an administrator, source modifications, a compromised verifier, or an agent given
+the user's authentication credentials. No software can guarantee that a human
+actually noticed a displayed notification. The [feature guide](docs/BACKGROUND_LEARNING.md)
+explains revocation timing, data handling, and verification limits.
 
 ## Permission boundary
 
@@ -176,8 +223,8 @@ python tools/build_codex_skill.py --output .test-output/skill-candidate/codex-au
 ```
 
 The builder refuses an existing destination and does not install anything. It
-copies only the controller instructions, UI metadata, launcher, and four runtime
-modules into a nine-file bundle, including its SHA-256 inventory manifest. No
+copies only the controller instructions, UI metadata, launcher, and seven runtime
+modules into a twelve-file bundle, including its SHA-256 inventory manifest. No
 store, summary, transcript, examples, private paths, or local configuration are
 included. Rebuilding the same sources produces the same bundle identity.
 

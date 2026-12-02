@@ -12,7 +12,7 @@ from .validation import HarnessError, read_episode
 
 
 def parser():
-    root = argparse.ArgumentParser(description="Manual Codex learning lab. No hooks, models, or installation.")
+    root = argparse.ArgumentParser(description="Review-gated Codex learning lab. No hooks, models, or installation.")
     root.add_argument("--version", action="version", version=__version__)
     root.add_argument("--store", default=".harness-lab", help="Dedicated isolated store (default: .harness-lab)")
     commands = root.add_subparsers(dest="command", required=True)
@@ -55,10 +55,19 @@ def parser():
     outcome.add_argument("--note", required=True)
     commands.add_parser("metrics", help="Report outcomes by revision; no inferred quality score")
     commands.add_parser("audit", help="Check audit hashes, revision content, and artifact consistency")
+    background = commands.add_parser("background-control", help="Open OFF user controls; never enable from the command line")
+    background.add_argument("--inbox", required=True)
+    background.add_argument("--project", required=True)
+    background.add_argument("--minutes", type=int, default=15)
+    background.add_argument("--budget", type=int, default=20)
     return root
 
 
 def dispatch(args):
+    if args.command == "background-control":
+        from .background import Scope
+        from .background_ui import launch
+        return launch(Scope(args.store, args.inbox, args.project, args.minutes, args.budget))
     if args.command == "init":
         store = Store.initialize(args.store)
         return {"store": str(store.root), "initialized": True, "installed": False}

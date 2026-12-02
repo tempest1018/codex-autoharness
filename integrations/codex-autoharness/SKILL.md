@@ -19,6 +19,24 @@ Do not scan chats, memories, credentials, browser profiles, or other projects.
 Use only a summary and evidence the user has approved for this operation. Never
 fetch an evidence source merely because it is mentioned in an episode.
 
+## Background learning: user control is mandatory
+
+Only the human user may enable background learning, for each bounded session.
+Never operate its checkbox, confirmation field, approval button, or Windows Hello
+prompt on the user's behalf, including through computer-use tools. Never request
+or enter the user's PIN, forge internal grants, alter consent checks, schedule an
+auto-start, or treat prior chat permission as permission to bypass the controls.
+Launching `background-control` only opens OFF controls; launching it still needs
+explicit execution permission. Leave all activation interactions to the user.
+
+An ACTIVE control window must remain visible throughout collection. Stop if its
+notification fails. Collection only proposes from an expressly selected structured
+JSON inbox, into an expressly selected private store, for the named project.
+It does not authorize chat access, lesson activation, installation, or execution.
+Each proposed lesson still needs exact-content review and direct user approval.
+See the repository's background-learning documentation for platform requirements
+and limitations. Never update an installed controller without separate permission.
+
 Show the exact proposal, applicability, evidence, limitations, and update diff to
 the user. Obtain direct approval of that content before running `approve`. A
 review token identifies content; it does not prove the user has approved it.
